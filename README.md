@@ -5,7 +5,7 @@ Système de communication académique décentralisé combinant smart contracts S
 ## Team
 
 - **Projet académique** — Dans le cadre du cours de systèmes décentralisés
-- Membres : [À compléter par les membres de l'équipe]
+- Auteur : Hamdi Oualid
 
 ## Demo
 
