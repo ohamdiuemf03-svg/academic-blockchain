@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Étudiant – Academic Blockchain</title>
+    <script src="/vendor/ethers/ethers.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: white; min-height: 100vh; }
+        header {
+            background: #1e293b; border-bottom: 1px solid #334155;
+            padding: 1rem 2rem; display: flex;
+            align-items: center; justify-content: space-between;
+        }
+        header h1 { font-size: 1.2rem; }
+        header h1 span { color: #6366f1; }
+        .wallet-area { display: flex; align-items: center; gap: 12px; }
+        .wallet-badge {
+            display: flex; align-items: center; gap: 8px;
+            background: #0f172a; border: 1px solid #334155;
+            border-radius: 20px; padding: 4px 12px;
+            font-size: 0.8rem; color: #94a3b8;
+        }
+        .wallet-dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+        .wallet-dot.connected { background: #22c55e; }
+        .wallet-btn {
+            background: #6366f1; color: white; border: none;
+            padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 0.9rem;
+        }
+        .wallet-btn:hover { background: #4f46e5; }
+        .wallet-btn.disconnect { background: #ef4444; }
+        .container { max-width: 900px; margin: 0 auto; padding: 2rem; }
+        .back { color: #94a3b8; text-decoration: none; font-size: 0.85rem; display: inline-block; margin-bottom: 1.5rem; }
+        .section {
+            background: #1e293b; border: 1px solid #334155;
+            border-radius: 16px; padding: 1.5rem; margin-bottom: 2rem;
+        }
+        .section h2 { font-size: 1.1rem; margin-bottom: 1rem; }
+        .tag {
+            display: inline-block; border: 1px solid #6366f1; color: #6366f1;
+            font-size: 0.7rem; padding: 2px 8px; border-radius: 20px; margin-left: 8px;
+        }
+        .profile-info {
+            display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 1rem;
+            padding: 0.75rem; background: #0f172a; border-radius: 10px; border: 1px solid #334155;
+        }
+        .profile-item { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; }
+        .profile-item .label { color: #64748b; }
+        .profile-item .value { color: #6366f1; font-family: monospace; }
+        .chat-box {
+            background: #0f172a; border: 1px solid #334155;
+            border-radius: 10px; padding: 1rem; height: 280px;
+            overflow-y: auto; margin-bottom: 10px;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .msg { max-width: 75%; padding: 10px 14px; border-radius: 12px; font-size: 0.9rem; line-height: 1.5; }
+        .msg.user { background: #6366f1; align-self: flex-end; }
+        .msg.bot { background: #1e293b; border: 1px solid #334155; align-self: flex-start; }
+        .chat-input { display: flex; gap: 8px; }
+        .chat-input input {
+            flex: 1; background: #0f172a; border: 1px solid #334155;
+            border-radius: 8px; padding: 10px 14px; color: white; font-size: 0.9rem;
+        }
+        .chat-input input:focus { outline: none; border-color: #6366f1; }
+        .btn {
+            background: #6366f1; color: white; border: none;
+            padding: 10px 18px; border-radius: 8px; cursor: pointer; font-size: 0.9rem;
+        }
+        .btn:hover { background: #4f46e5; }
+        .btn:disabled { background: #334155; cursor: not-allowed; }
+        .announcement-card {
+            background: #0f172a; border: 1px solid #334155;
+            border-radius: 10px; padding: 1rem; margin-top: 10px;
+        }
+        .announcement-card h3 { font-size: 1rem; margin-bottom: 4px; }
+        .announcement-card p { color: #94a3b8; font-size: 0.85rem; }
+        .announcement-card .meta {
+            font-size: 0.75rem; color: #64748b; margin-top: 6px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .ack-btn {
+            background: transparent; border: 1px solid #22c55e;
+            color: #22c55e; padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 0.75rem;
+        }
+        .ack-btn:hover { background: #22c55e; color: white; }
+        .ack-btn.done { background: #22c55e; color: white; cursor: default; }
+        .notice {
+            text-align: center; padding: 1.5rem; color: #64748b;
+            font-size: 0.9rem; border: 1px dashed #334155; border-radius: 10px;
+        }
+        .toast {
+            position: fixed; bottom: 20px; right: 20px; background: #22c55e;
+            color: white; padding: 12px 20px; border-radius: 10px;
+            font-size: 0.9rem; display: none; z-index: 100;
+        }
+        .toast.error { background: #ef4444; }
+        .drop-zone {
+            background: #0f172a; border: 2px dashed #334155;
+            border-radius: 12px; padding: 2rem; text-align: center;
+            cursor: pointer; transition: all 0.3s; margin-bottom: 10px;
+        }
+        .drop-zone:hover, .drop-zone.drag-over {
+            border-color: #6366f1; background: rgba(99,102,241,0.05);
+        }
+        .drop-zone p { color: #64748b; font-size: 0.9rem; }
+        .drop-zone .icon { font-size: 2rem; margin-bottom: 8px; }
+        .verify-result {
+            padding: 12px; border-radius: 8px; margin-top: 10px;
+            font-size: 0.9rem; display: none;
+        }
+        .verify-result.valid { background: rgba(34,197,94,0.1); border: 1px solid #22c55e; display: block; }
+        .verify-result.invalid { background: rgba(239,68,68,0.1); border: 1px solid #ef4444; display: block; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Interface <span>Étudiant</span></h1>
+        <div class="wallet-area">
+            <div class="wallet-badge">
+                <div class="wallet-dot" id="walletDot"></div>
+                <span id="walletInfo">Non connecté</span>
+            </div>
+            <button class="wallet-btn" id="connectBtn" onclick="toggleWallet()">Connecter MetaMask</button>
+        </div>
+    </header>
+
+    <div class="container">
+        <a href="/" class="back">← Retour à l'accueil</a>
+
+        <div class="section">
+            <h2>Assistant IA <span class="tag">RAG</span></h2>
+            <div class="profile-info" id="profileInfo" style="display:none;">
+                <div class="profile-item"><span class="label">Wallet:</span><span class="value" id="displayAddress">—</span></div>
+                <div class="profile-item"><span class="label">Rôle:</span><span class="value" id="displayRole">—</span></div>
+                <div class="profile-item"><span class="label">Groupe:</span><span class="value" id="displayGroup">—</span></div>
+            </div>
+            <div class="chat-box" id="chatBox">
+                <div class="msg bot">Bonjour ! Posez-moi vos questions sur les cours, examens ou annonces.</div>
+            </div>
+            <div class="chat-input">
+                <input type="text" id="questionInput" placeholder="Posez votre question..."
+                    onkeydown="if(event.key==='Enter') sendQuestion()" />
+                <button class="btn" id="sendBtn" onclick="sendQuestion()">Envoyer</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Annonces <span class="tag">On-chain</span></h2>
+            <div id="connectNotice" class="notice">
+                Connectez MetaMask pour voir vos annonces et les marquer comme lues.
+            </div>
+            <div id="announcementsList"></div>
+        </div>
+
+        <div class="section">
+            <h2>Vérifier un document <span class="tag">SHA-256</span></h2>
+            <p style="color:#94a3b8;font-size:0.85rem;margin-bottom:10px;">
+                Déposez un fichier PDF pour vérifier son authenticité sur la blockchain.
+            </p>
+            <div class="drop-zone" id="dropZone">
+                <div class="icon">📄</div>
+                <p>Glissez-déposez un fichier ici ou cliquez pour parcourir</p>
+                <input type="file" id="verifyFile" style="display:none;" accept=".pdf,.doc,.docx,.txt,.png,.jpg" />
+            </div>
+            <div class="verify-result" id="verifyResult"></div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        let provider, signer, walletAddress, config, studentGroup = 'all';
+        let acknowledgmentContract;
+        let ethereumEventsBound = false;
+
+        async function loadConfig() {
+            const res = await fetch('/api/config');
+            const json = await res.json();
+            config = json.data || json;
+        }
+
+        function resetWalletState() {
+            walletAddress = null;
+            signer = null;
+            acknowledgmentContract = null;
+            document.getElementById('walletInfo').textContent = 'Non connecté';
+            document.getElementById('walletDot').classList.remove('connected');
+            const btn = document.getElementById('connectBtn');
+            btn.textContent = 'Connecter MetaMask';
+            btn.classList.remove('disconnect');
+            document.getElementById('connectNotice').style.display = 'block';
+            document.getElementById('announcementsList').innerHTML = '';
+            document.getElementById('profileInfo').style.display = 'none';
+        }
+
+        async function toggleWallet() {
+            if (walletAddress) {
+                resetWalletState();
+                showToast('Wallet déconnecté');
+            } else {
+                await connectWallet();
+            }
+        }
+
+        async function ensureCorrectNetwork() {
+            const net = config.network;
+            const currentChainId = await window.ethereum.request({ method: 'eth_chainId' });
+            if (currentChainId === net.chainId) return;
+            try {
+                await window.ethereum.request({
+                    method: 'wallet_switchEthereumChain',
+                    params: [{ chainId: net.chainId }]
+                });
+            } catch (switchError) {
+                if (switchError.code === 4902) {
+                    await window.ethereum.request({
+                        method: 'wallet_addEthereumChain',
+                        params: [{
+                            chainId: net.chainId,
+                            chainName: net.chainName,
+                            rpcUrls: [net.rpcUrl],
+                            nativeCurrency: net.nativeCurrency
+                        }]
+                    });
+                } else {
+                    throw switchError;
+                }
+            }
+        }
+
+        function bindEthereumEvents() {
+            if (!window.ethereum || ethereumEventsBound) {
+                return;
+            }
+
+            ethereumEventsBound = true;
+            window.ethereum.on('accountsChanged', async (accounts) => {
+                if (!accounts || accounts.length === 0) {
+                    resetWalletState();
+                    showToast('Wallet déconnecté');
+                    return;
+                }
+
+                await connectWallet({ requestAccounts: false, silent: true });
+            });
+
+            window.ethereum.on('chainChanged', () => location.reload());
+        }
+
+        async function connectWallet(options = {}) {
+            const { requestAccounts = true, silent = false } = options;
+
+            if (typeof window.ethereum === 'undefined') {
+                if (!silent) showToast('MetaMask non détecté ! Veuillez installer MetaMask.', true);
+                return;
+            }
+            try {
+                await loadConfig();
+                await ensureCorrectNetwork();
+                provider = new ethers.BrowserProvider(window.ethereum);
+                if (requestAccounts) {
+                    await provider.send('eth_requestAccounts', []);
+                }
+                signer = await provider.getSigner();
+                walletAddress = await signer.getAddress();
+
+                acknowledgmentContract = new ethers.Contract(
+                    config.contracts.acknowledgmentLog.address,
+                    config.contracts.acknowledgmentLog.abi,
+                    signer
+                );
+
+                document.getElementById('walletInfo').textContent =
+                    walletAddress.slice(0,6) + '...' + walletAddress.slice(-4);
+                document.getElementById('walletDot').classList.add('connected');
+
+                const roleRes = await fetch(`/api/roles/${walletAddress}`);
+                const roleData = await roleRes.json();
+                if (!roleRes.ok || roleData.success === false) {
+                    throw new Error(
+                        roleRes.status >= 500
+                            ? 'Impossible de vérifier le rôle du wallet. Les contrats sont-ils déployés sur Hardhat Local ?'
+                            : roleData.error?.message || 'Impossible de vérifier le rôle du wallet'
+                    );
+                }
+                if (roleData.role !== 'Student') {
+                    const shortAddress = walletAddress.slice(0,6) + '...' + walletAddress.slice(-4);
+                    resetWalletState();
+                    showToast(`Compte ${shortAddress}: rôle ${roleData.role}. Utilisez un compte Student.`, true);
+                    return;
+                }
+
+                document.getElementById('walletInfo').textContent += ' Étudiant';
+                document.getElementById('connectNotice').style.display = 'none';
+                const btn = document.getElementById('connectBtn');
+                btn.textContent = 'Déconnecter';
+                btn.classList.add('disconnect');
+
+                // Display profile info
+                const groupRes = await fetch(`/api/roles/group/${walletAddress}`);
+                const groupData = await groupRes.json();
+                if (!groupRes.ok || groupData.success === false) {
+                    throw new Error(
+                        groupRes.status >= 500
+                            ? 'Impossible de lire le groupe étudiant. Les contrats sont-ils déployés sur Hardhat Local ?'
+                            : groupData.error?.message || 'Impossible de lire le groupe étudiant'
+                    );
+                }
+                studentGroup = groupData.group || 'all';
+
+                document.getElementById('displayAddress').textContent =
+                    walletAddress.slice(0,6) + '...' + walletAddress.slice(-4);
+                document.getElementById('displayRole').textContent = roleData.role;
+                document.getElementById('displayGroup').textContent = studentGroup;
+                document.getElementById('profileInfo').style.display = 'flex';
+
+                if (!silent) showToast('MetaMask connecté !');
+                await loadAnnouncements();
+                bindEthereumEvents();
+            } catch (e) {
+                console.error('Wallet error:', e);
+                const msg = e.code === 4001 ? 'Connexion annulée'
+                    : e.code === -32002 ? 'MetaMask déjà sollicité, vérifiez la popup'
+                    : e.message?.includes('fetch') ? 'Serveur inaccessible, relancez node server.js'
+                    : 'Erreur: ' + (e.reason || e.message || 'inconnue');
+                if (e.code !== 4001 && e.code !== -32002) {
+                    resetWalletState();
+                }
+                showToast(msg, true);
+            }
+        }
+
+        async function sendQuestion() {
+            const input = document.getElementById('questionInput');
+            const question = input.value.trim();
+            if (!question) return;
+            const chatBox = document.getElementById('chatBox');
+            const btn = document.getElementById('sendBtn');
+            chatBox.innerHTML += `<div class="msg user">${question}</div>`;
+            chatBox.innerHTML += `<div class="msg bot" id="typing" style="color:#64748b;font-style:italic;">LIA réfléchit...</div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+            input.value = ''; btn.disabled = true;
+            try {
+                const res = await fetch('/api/ask', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        question,
+                        studentGroup,
+                        walletAddress: walletAddress || '0x0000000000000000000000000000000000000000'
+                    })
+                });
+                const data = await res.json();
+                const answer = data.answer || data.response || data.error?.message || JSON.stringify(data);
+                document.getElementById('typing').remove();
+                chatBox.innerHTML += `<div class="msg bot">${answer}</div>`;
+            } catch (e) {
+                document.getElementById('typing').remove();
+                chatBox.innerHTML += `<div class="msg bot" style="color:#ef4444;">Erreur de connexion.</div>`;
+            }
+            chatBox.scrollTop = chatBox.scrollHeight;
+            btn.disabled = false;
+        }
+
+        async function loadAnnouncements() {
+            const container = document.getElementById('announcementsList');
+            try {
+                const res = await fetch('/api/announcements');
+                const json = await res.json();
+                const list = json.data || [];
+                if (list.length === 0) {
+                    container.innerHTML = '<p style="color:#64748b;font-size:0.9rem;margin-top:10px;">Aucune annonce.</p>';
+                    return;
+                }
+                container.innerHTML = '';
+                for (let i = list.length - 1; i >= 0; i--) {
+                    const a = list[i];
+                    let ackStatus = '';
+                    if (walletAddress) {
+                        const ackRes = await fetch(`/api/acknowledge/${walletAddress}/${a.id}`);
+                        const ackJson = await ackRes.json();
+                        ackStatus = ackJson.hasRead ? 'done' : '';
+                    }
+                    const time = new Date(Number(a.timestamp) * 1000).toLocaleString();
+                    container.innerHTML += `
+                        <div class="announcement-card">
+                            <h3>${a.title || a.category} <span style="color:#64748b;font-size:0.75rem;">[${a.targetGroup}]</span></h3>
+                            ${a.content ? `<p>${a.content}</p>` : ''}
+                            <p>Hash: ${a.contentHash.slice(0, 16)}...</p>
+                            <div class="meta">
+                                <span>#${a.id} · ${time}</span>
+                                <button class="ack-btn ${ackStatus}" id="ack-${a.id}"
+                                    onclick="acknowledge(${a.id})"
+                                    ${ackStatus === 'done' ? 'disabled' : ''}>
+                                    ${ackStatus === 'done' ? 'Lu' : 'Marquer comme lu'}
+                                </button>
+                            </div>
+                        </div>`;
+                }
+            } catch (e) {
+                container.innerHTML = '<p style="color:#ef4444;">Erreur de chargement</p>';
+            }
+        }
+
+        async function acknowledge(id) {
+            if (!signer) { showToast('Connectez MetaMask dabord !', true); return; }
+            const btn = document.getElementById(`ack-${id}`);
+            btn.disabled = true;
+            btn.textContent = 'MetaMask...';
+            try {
+                const tx = await acknowledgmentContract.acknowledge(BigInt(id), { value: ethers.parseEther("0.0005") });
+                btn.textContent = 'Confirmation...';
+                showToast('Transaction envoyée ! En attente...');
+                await tx.wait();
+                btn.textContent = 'Lu';
+                btn.classList.add('done');
+                showToast('Lecture confirmée sur la blockchain !');
+            } catch (e) {
+                btn.disabled = false;
+                btn.textContent = 'Marquer comme lu';
+                if (e.code === 4001) showToast('Transaction annulée', true);
+                else showToast('Erreur: ' + (e.reason || e.message), true);
+            }
+        }
+
+        // ── Drag & Drop Document Verification ──────────────────
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('verifyFile');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-over');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            if (e.dataTransfer.files.length > 0) {
+                fileInput.files = e.dataTransfer.files;
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files[0]) handleFile(e.target.files[0]);
+        });
+
+        async function handleFile(file) {
+            const result = document.getElementById('verifyResult');
+            result.className = 'verify-result';
+            result.innerHTML = 'Calcul du hash SHA-256...';
+            try {
+                const buffer = await file.arrayBuffer();
+                const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+                const hashArray = Array.from(new Uint8Array(hashBuffer));
+                const fileHash = '0x' + hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+
+                result.innerHTML = `Hash: <code style="font-size:0.75rem;color:#6366f1;">${fileHash}</code><br>Recherche sur la blockchain...`;
+
+                const res = await fetch('/api/documents');
+                const json = await res.json();
+                const docs = json.data || [];
+                const match = docs.find(d => d.fileHash === fileHash);
+                if (match) {
+                    result.className = 'verify-result valid';
+                    result.innerHTML = `
+                        <strong>DOCUMENT VALIDE</strong><br>
+                        Fichier: ${match.fileName}<br>
+                        Publié: ${new Date(match.timestamp).toLocaleString()}<br>
+                        Professeur: ${match.professor.slice(0,6)}...${match.professor.slice(-4)}
+                    `;
+                } else {
+                    result.className = 'verify-result invalid';
+                    result.innerHTML = '<strong>DOCUMENT NON TROUVÉ OU MODIFIÉ</strong>';
+                }
+            } catch (e) {
+                result.className = 'verify-result invalid';
+                result.innerHTML = 'Erreur lors de la vérification';
+            }
+        }
+
+        function showToast(msg, isError = false) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = 'toast' + (isError ? ' error' : '');
+            t.style.display = 'block';
+            setTimeout(() => t.style.display = 'none', 4000);
+        }
+
+        async function initializeWalletFromMetaMask() {
+            if (!window.ethereum) {
+                return;
+            }
+
+            bindEthereumEvents();
+
+            try {
+                const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+                if (accounts.length > 0) {
+                    await connectWallet({ requestAccounts: false, silent: true });
+                }
+            } catch (e) {
+                console.error('MetaMask init error:', e);
+            }
+        }
+
+        initializeWalletFromMetaMask();
+    </script>
+</body>
+</html>

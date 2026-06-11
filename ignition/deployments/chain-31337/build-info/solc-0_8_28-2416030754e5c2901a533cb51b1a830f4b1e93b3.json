@@ -1,0 +1,55 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-2416030754e5c2901a533cb51b1a830f4b1e93b3",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "compilerType": "solc",
+  "toolVersions": {
+    "hardhat": "3.4.2"
+  },
+  "userSourceNameMap": {
+    "contracts/AcknowledgmentLog.sol": "project/contracts/AcknowledgmentLog.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/AcknowledgmentLog.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\nimport \"./interfaces/IRoleManager.sol\";\nimport \"./interfaces/IAnnouncementLog.sol\";\n\n/// @title AcknowledgmentLog\n/// @notice Records non-repudiable read receipts for announcements.\n///         Students acknowledge announcements; proof is stored on-chain.\n/// @dev Uses group-based access control — students can only acknowledge\n///      announcements for their own group or \"all\".\ncontract AcknowledgmentLog {\n\n    IRoleManager public roleManager;\n    IAnnouncementLog public announcementLog;\n\n    /// @notice Fee required to acknowledge an announcement (0.0005 ETH).\n    uint256 public constant ACKNOWLEDGE_FEE = 0.0005 ether;\n\n    address public owner;\n\n    /// @dev Acknowledgment structure.\n    struct Acknowledgment {\n        uint256 announcementId;\n        address student;\n        string studentGroup;\n        uint256 timestamp;\n    }\n\n    /// @dev student => announcementId => acknowledged?\n    mapping(address => mapping(uint256 => bool)) public hasAcknowledged;\n\n    /// @dev Array of all acknowledgments.\n    Acknowledgment[] public acknowledgments;\n\n    /// @dev announcementId => array of acknowledgment indices.\n    mapping(uint256 => uint256[]) private acknowledgmentsByAnnouncement;\n\n    event AnnouncementAcknowledged(\n        uint256 indexed announcementId,\n        address indexed student,\n        string studentGroup,\n        uint256 timestamp\n    );\n\n    error OnlyStudent();\n    error InvalidFee();\n    error AlreadyAcknowledged();\n    error AnnouncementDoesNotExist();\n    error WrongGroup();\n    error TransferFailed();\n\n    modifier onlyStudent() {\n        if (!roleManager.isStudent(msg.sender)) revert OnlyStudent();\n        _;\n    }\n\n    modifier onlyOwner() {\n        if (msg.sender != owner) revert OnlyStudent();\n        _;\n    }\n\n    constructor(address _roleManager, address _announcementLog) {\n        roleManager = IRoleManager(_roleManager);\n        announcementLog = IAnnouncementLog(_announcementLog);\n        owner = msg.sender;\n    }\n\n    /// @dev Compare two strings using keccak256.\n    function _compareStrings(string memory a, string memory b) internal pure returns (bool) {\n        return keccak256(abi.encodePacked(a)) == keccak256(abi.encodePacked(b));\n    }\n\n    /// @notice Acknowledge an announcement (mark as read).\n    /// @param announcementId The ID of the announcement to acknowledge.\n    function acknowledge(uint256 announcementId) external payable onlyStudent {\n        if (msg.value != ACKNOWLEDGE_FEE) revert InvalidFee();\n        if (hasAcknowledged[msg.sender][announcementId]) revert AlreadyAcknowledged();\n\n        // Verify announcement exists by checking targetGroup\n        string memory targetGroup;\n        try announcementLog.getTargetGroup(announcementId) returns (string memory tg) {\n            targetGroup = tg;\n        } catch {\n            revert AnnouncementDoesNotExist();\n        }\n\n        string memory studentGroup = roleManager.getGroup(msg.sender);\n\n        if (!_compareStrings(targetGroup, \"all\") && !_compareStrings(targetGroup, studentGroup)) {\n            revert WrongGroup();\n        }\n\n        hasAcknowledged[msg.sender][announcementId] = true;\n\n        acknowledgments.push(Acknowledgment({\n            announcementId: announcementId,\n            student: msg.sender,\n            studentGroup: studentGroup,\n            timestamp: block.timestamp\n        }));\n\n        uint256 index = acknowledgments.length - 1;\n        acknowledgmentsByAnnouncement[announcementId].push(index);\n\n        emit AnnouncementAcknowledged(\n            announcementId,\n            msg.sender,\n            studentGroup,\n            block.timestamp\n        );\n    }\n\n    /// @notice Withdraw accumulated fees to the owner.\n    function withdrawFees() external onlyOwner {\n        (bool sent, ) = payable(owner).call{value: address(this).balance}(\"\");\n        if (!sent) revert TransferFailed();\n    }\n\n    /// @notice Check if a student has acknowledged an announcement.\n    /// @param student The student's address.\n    /// @param announcementId The announcement ID.\n    /// @return True if acknowledged.\n    function hasStudentAcknowledged(\n        address student,\n        uint256 announcementId\n    ) external view returns (bool) {\n        return hasAcknowledged[student][announcementId];\n    }\n\n    /// @notice Get total number of acknowledgments.\n    /// @return The acknowledgment count.\n    function getTotalAcknowledgments() external view returns (uint256) {\n        return acknowledgments.length;\n    }\n\n    /// @notice Get all acknowledgments for a specific announcement.\n    /// @param announcementId The announcement ID.\n    /// @return An array of Acknowledgment structs.\n    function getAcknowledgmentsByAnnouncement(\n        uint256 announcementId\n    ) external view returns (Acknowledgment[] memory) {\n        uint256[] storage indices = acknowledgmentsByAnnouncement[announcementId];\n        uint256 len = indices.length;\n        Acknowledgment[] memory result = new Acknowledgment[](len);\n        for (uint256 i = 0; i < len;) {\n            result[i] = acknowledgments[indices[i]];\n            unchecked { ++i; }\n        }\n        return result;\n    }\n}\n"
+      },
+      "project/contracts/interfaces/IAnnouncementLog.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\n/// @title IAnnouncementLog\n/// @notice Interface for AnnouncementLog used by AcknowledgmentLog.\ninterface IAnnouncementLog {\n    /// @notice Get the target group of an announcement.\n    /// @param id The announcement ID.\n    /// @return The target group string.\n    function getTargetGroup(uint256 id) external view returns (string memory);\n}\n"
+      },
+      "project/contracts/interfaces/IRoleManager.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\ninterface IRoleManager {\n    function isProfessor(address user) external view returns (bool);\n    function isStudent(address user) external view returns (bool);\n    function getGroup(address user) external view returns (string memory);\n}\n"
+      }
+    }
+  }
+}

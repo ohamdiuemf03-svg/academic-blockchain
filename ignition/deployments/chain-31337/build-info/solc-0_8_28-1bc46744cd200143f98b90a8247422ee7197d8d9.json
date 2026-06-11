@@ -1,0 +1,52 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-1bc46744cd200143f98b90a8247422ee7197d8d9",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "compilerType": "solc",
+  "toolVersions": {
+    "hardhat": "3.4.2"
+  },
+  "userSourceNameMap": {
+    "contracts/AnnouncementLog.sol": "project/contracts/AnnouncementLog.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/AnnouncementLog.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\nimport \"./interfaces/IRoleManager.sol\";\n\n/// @title AnnouncementLog\n/// @notice Stores on-chain announcements with content hash only (not full content).\n///         Professors publish announcements targeting specific student groups.\n/// @dev Uses IRoleManager for access control. Only stores metadata + contentHash.\ncontract AnnouncementLog {\n\n    IRoleManager public roleManager;\n\n    /// @notice Fee required to publish an announcement (0.001 ETH).\n    uint256 public constant PUBLISH_FEE = 0.001 ether;\n\n    address public owner;\n\n    /// @dev Announcement structure — stores only hash, not full content.\n    struct Announcement {\n        uint256 id;\n        address professor;\n        string category;\n        string targetGroup;\n        bytes32 contentHash;\n        uint256 timestamp;\n    }\n\n    uint256 public announcementCount;\n    mapping(uint256 => Announcement) public announcements;\n\n    event AnnouncementPublished(\n        uint256 indexed id,\n        address indexed professor,\n        string category,\n        string targetGroup,\n        bytes32 indexed contentHash,\n        uint256 timestamp\n    );\n\n    error OnlyProfessor();\n    error InvalidFee();\n    error EmptyCategory();\n    error EmptyTargetGroup();\n    error AnnouncementNotFound();\n    error TransferFailed();\n\n    modifier onlyProfessor() {\n        if (!roleManager.isProfessor(msg.sender)) revert OnlyProfessor();\n        _;\n    }\n\n    modifier onlyOwner() {\n        if (msg.sender != owner) revert OnlyProfessor();\n        _;\n    }\n\n    constructor(address _roleManager) {\n        roleManager = IRoleManager(_roleManager);\n        owner = msg.sender;\n    }\n\n    /// @notice Publish a new announcement on-chain.\n    /// @param category Category of the announcement (e.g., \"exam\", \"general\").\n    /// @param targetGroup Target student group (e.g., \"MF1\", \"all\").\n    /// @param contentHash keccak256 hash of the full announcement content.\n    function publishAnnouncement(\n        string calldata category,\n        string calldata targetGroup,\n        bytes32 contentHash\n    ) external payable onlyProfessor {\n        if (msg.value != PUBLISH_FEE) revert InvalidFee();\n        if (bytes(category).length == 0) revert EmptyCategory();\n        if (bytes(targetGroup).length == 0) revert EmptyTargetGroup();\n        if (contentHash == bytes32(0)) revert InvalidFee();\n\n        unchecked { ++announcementCount; }\n\n        announcements[announcementCount] = Announcement({\n            id: announcementCount,\n            professor: msg.sender,\n            category: category,\n            targetGroup: targetGroup,\n            contentHash: contentHash,\n            timestamp: block.timestamp\n        });\n\n        emit AnnouncementPublished(\n            announcementCount,\n            msg.sender,\n            category,\n            targetGroup,\n            contentHash,\n            block.timestamp\n        );\n    }\n\n    /// @notice Withdraw accumulated fees to the owner.\n    function withdrawFees() external onlyOwner {\n        (bool sent, ) = payable(owner).call{value: address(this).balance}(\"\");\n        if (!sent) revert TransferFailed();\n    }\n\n    /// @notice Get full announcement data by ID.\n    /// @param id The announcement ID (1-based).\n    /// @return The Announcement struct.\n    function getAnnouncement(uint256 id) external view returns (Announcement memory) {\n        if (id == 0 || id > announcementCount) revert AnnouncementNotFound();\n        return announcements[id];\n    }\n\n    /// @notice Get the target group of an announcement.\n    /// @param id The announcement ID.\n    /// @return The target group string.\n    function getTargetGroup(uint256 id) external view returns (string memory) {\n        if (id == 0 || id > announcementCount) revert AnnouncementNotFound();\n        return announcements[id].targetGroup;\n    }\n\n    /// @notice Verify content integrity against stored hash.\n    /// @param id The announcement ID.\n    /// @param contentHash The claimed content hash to verify.\n    /// @return True if the hash matches.\n    function verify(uint256 id, bytes32 contentHash) external view returns (bool) {\n        if (id == 0 || id > announcementCount) revert AnnouncementNotFound();\n        return announcements[id].contentHash == contentHash;\n    }\n\n    /// @notice Get total number of announcements.\n    /// @return The announcement count.\n    function getAnnouncementCount() external view returns (uint256) {\n        return announcementCount;\n    }\n}\n"
+      },
+      "project/contracts/interfaces/IRoleManager.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\ninterface IRoleManager {\n    function isProfessor(address user) external view returns (bool);\n    function isStudent(address user) external view returns (bool);\n    function getGroup(address user) external view returns (string memory);\n}\n"
+      }
+    }
+  }
+}

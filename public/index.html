@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Academic Blockchain</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0f172a;
+            color: white;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .container { text-align: center; padding: 2rem; }
+        h1 { font-size: 2.5rem; margin-bottom: 0.5rem; }
+        h1 span { color: #6366f1; }
+        p { color: #94a3b8; margin-bottom: 3rem; font-size: 1.1rem; }
+        .cards { display: flex; gap: 2rem; justify-content: center; flex-wrap: wrap; }
+        .card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 2rem;
+            width: 250px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-decoration: none;
+            color: white;
+        }
+        .card:hover {
+            border-color: #6366f1;
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(99,102,241,0.2);
+        }
+        .card .icon { font-size: 3rem; margin-bottom: 1rem; }
+        .card h2 { font-size: 1.3rem; margin-bottom: 0.5rem; }
+        .card p { font-size: 0.9rem; color: #94a3b8; margin: 0; }
+        .badge {
+            display: inline-block;
+            background: #6366f1;
+            color: white;
+            font-size: 0.7rem;
+            padding: 2px 8px;
+            border-radius: 20px;
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="badge">🔗 Blockchain Powered</div>
+        <h1>Academic <span>Blockchain</span></h1>
+        <p>Système de communication académique décentralisé et immuable</p>
+
+        <div class="cards">
+            <a href="professor.html" class="card">
+                <div class="icon">👨‍🏫</div>
+                <h2>Professeur</h2>
+                <p>Publier des annonces et gérer les documents</p>
+            </a>
+<a href="student.html" class="card">
+                <div class="icon">👨‍🎓</div>
+                <h2>Étudiant</h2>
+                <p>Consulter les annonces et poser des questions à l'IA</p>
+            </a>
+            <a href="analytics.html" class="card">
+                <div class="icon">📊</div>
+                <h2>Analytics</h2>
+                <p>Tableau de bord des données on-chain</p>
+            </a>
+        </div>
+    </div>
+</body>
+</html>

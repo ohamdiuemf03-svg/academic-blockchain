@@ -1,0 +1,6 @@
+{
+  "DeployModule#RoleManager": "0x26cb6A65954755c39a52805DB86116FE0291a223",
+  "DeployModule#AcknowledgmentLog": "0x178A542dFBdF889bc33bb7199347A4d1C35Ff908",
+  "DeployModule#AnnouncementLog": "0xf0115657f651Eb52530ff17656208c4f2cac212B",
+  "DeployModule#DocumentRegistry": "0xC1f138102Cb85E6d254A1Dc37E90F14FC9B82721"
+}

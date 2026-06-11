@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics — Academic Blockchain</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: white; min-height: 100vh; }
+        header {
+            background: #1e293b; border-bottom: 1px solid #334155;
+            padding: 1rem 2rem; display: flex;
+            align-items: center; justify-content: space-between;
+        }
+        header h1 { font-size: 1.2rem; }
+        header h1 span { color: #6366f1; }
+        .container { max-width: 1100px; margin: 0 auto; padding: 2rem; }
+        .back { color: #94a3b8; text-decoration: none; font-size: 0.85rem; }
+        .back:hover { color: white; }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin: 1.5rem 0 2rem;
+        }
+        .stat-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.2rem;
+            text-align: center;
+        }
+        .stat-card .number { font-size: 2.5rem; font-weight: bold; color: #6366f1; }
+        .stat-card .label { font-size: 0.85rem; color: #94a3b8; margin-top: 4px; }
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+        }
+        @media (max-width: 700px) { .charts-grid { grid-template-columns: 1fr; } }
+        .chart-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 1.5rem;
+        }
+        .chart-card h2 { font-size: 1rem; margin-bottom: 1rem; color: #94a3b8; }
+        .chart-card canvas { max-height: 250px; }
+        .loading { color: #64748b; font-size: 0.9rem; text-align: center; padding: 2rem; }
+        .announcement-row {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 0.8rem 1rem;
+            margin-top: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .announcement-row .title { font-size: 0.9rem; }
+        .announcement-row .reads {
+            background: #6366f1;
+            color: white;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+        }
+        .full-width { grid-column: 1 / -1; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1><span>Analytics</span> Dashboard</h1>
+        <span style="color:#94a3b8;font-size:0.85rem;">Données on-chain en temps réel</span>
+    </header>
+
+    <div class="container">
+        <a href="/" class="back">← Retour à l'accueil</a>
+
+        <div class="stats-grid" style="margin-top:1.5rem;">
+            <div class="stat-card">
+                <div class="number" id="totalAnnouncements">—</div>
+                <div class="label">Annonces publiées</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="totalDocuments">—</div>
+                <div class="label">Documents enregistrés</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="totalAcks">—</div>
+                <div class="label">Accusés de réception</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="avgRate">—%</div>
+                <div class="label">Taux de lecture moyen</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="blockNumber">—</div>
+                <div class="label">Bloc actuel</div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-card">
+                <h2>Accusés de réception par annonce</h2>
+                <canvas id="acksChart"></canvas>
+            </div>
+            <div class="chart-card">
+                <h2>Accusés de réception par groupe</h2>
+                <canvas id="groupChart"></canvas>
+            </div>
+            <div class="chart-card">
+                <h2>Timeline des annonces</h2>
+                <canvas id="timelineChart"></canvas>
+            </div>
+            <div class="chart-card full-width">
+                <h2>Détail par annonce</h2>
+                <div id="announcementDetails">
+                    <div class="loading">Chargement des données blockchain...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const KNOWN_STUDENTS = [
+            '0x70997970c51812dc3a010c7d01b50e0d17dc79c8',
+            '0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc',
+            '0x90f79bf6eb2c4f870365e785982e1f101e93b906',
+            '0x15d34aaf54267db7d7c367839aaf71a00a2c6a65',
+        ];
+
+        async function loadAnalytics() {
+            const [annRes, docRes, analyticsRes] = await Promise.all([
+                fetch('/api/announcements'),
+                fetch('/api/documents'),
+                fetch('/api/analytics')
+            ]);
+
+            const annJson = await annRes.json();
+            const docJson = await docRes.json();
+            const analyticsJson = await analyticsRes.json();
+
+            const announcements = annJson.data || [];
+            const documents = docJson.data || [];
+            const analytics = analyticsJson.data || {};
+
+            const totalNum = announcements.length;
+            const docNum = documents.length;
+            const totalAcks = analytics.totalAcknowledgments || 0;
+
+            document.getElementById('totalAnnouncements').textContent = totalNum;
+            document.getElementById('totalDocuments').textContent = docNum;
+            document.getElementById('totalAcks').textContent = totalAcks;
+
+            const blockRes = await fetch('/api/blockinfo').catch(() => null);
+            if (blockRes) {
+                const blockJson = await blockRes.json();
+                document.getElementById('blockNumber').textContent = blockJson.blockNumber || '—';
+            } else {
+                document.getElementById('blockNumber').textContent = '—';
+            }
+
+            if (totalNum === 0) {
+                document.getElementById('announcementDetails').innerHTML =
+                    '<div class="loading">Aucune annonce disponible.</div>';
+                document.getElementById('avgRate').textContent = '0%';
+                return;
+            }
+
+            const annWithAcks = [];
+            let totalAckCount = 0;
+
+            for (const a of announcements) {
+                let ackCount = 0;
+                for (const student of KNOWN_STUDENTS) {
+                    const ackRes = await fetch(`/api/acknowledge/${student}/${a.id}`);
+                    const ackData = await ackRes.json();
+                    if (ackData.hasRead) ackCount++;
+                }
+                annWithAcks.push({ ...a, ackCount });
+                totalAckCount += ackCount;
+            }
+
+            const avgRate = totalNum > 0
+                ? Math.round((totalAckCount / (totalNum * KNOWN_STUDENTS.length)) * 100)
+                : 0;
+            document.getElementById('avgRate').textContent = avgRate + '%';
+
+            // Chart 1: Acks by announcement
+            const ctx1 = document.getElementById('acksChart').getContext('2d');
+            new Chart(ctx1, {
+                type: 'bar',
+                data: {
+                    labels: annWithAcks.map(a => `#${a.id} ${a.category}`),
+                    datasets: [{
+                        label: 'Accusés de réception',
+                        data: annWithAcks.map(a => a.ackCount),
+                        backgroundColor: '#6366f1',
+                        borderRadius: 6,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: '#94a3b8', stepSize: 1 },
+                            grid: { color: '#1e293b' }
+                        },
+                        x: {
+                            ticks: { color: '#94a3b8', maxRotation: 45 },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+
+            // Chart 2: Acks by group
+            const groupMap = {};
+            for (const a of announcements) {
+                const grp = a.targetGroup || 'all';
+                if (!groupMap[grp]) groupMap[grp] = 0;
+                const ackData = analytics.acknowledgmentsByAnnouncement || [];
+                const found = ackData.find(ad => ad.announcementId === a.id);
+                groupMap[grp] += found ? found.count : 0;
+            }
+
+            const ctxGroup = document.getElementById('groupChart').getContext('2d');
+            new Chart(ctxGroup, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(groupMap),
+                    datasets: [{
+                        data: Object.values(groupMap),
+                        backgroundColor: ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6'],
+                        borderWidth: 0,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#94a3b8' }
+                        }
+                    }
+                }
+            });
+
+            // Chart 3: Timeline
+            const ctx2 = document.getElementById('timelineChart').getContext('2d');
+            new Chart(ctx2, {
+                type: 'line',
+                data: {
+                    labels: annWithAcks.map(a => new Date(Number(a.timestamp) * 1000).toLocaleDateString()),
+                    datasets: [{
+                        label: 'Annonces cumulées',
+                        data: annWithAcks.map((_, i) => i + 1),
+                        borderColor: '#22c55e',
+                        backgroundColor: 'rgba(34,197,94,0.1)',
+                        tension: 0.4,
+                        fill: true,
+                        pointBackgroundColor: '#22c55e',
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: '#94a3b8', stepSize: 1 },
+                            grid: { color: '#1e293b' }
+                        },
+                        x: { ticks: { color: '#94a3b8' }, grid: { display: false } }
+                    }
+                }
+            });
+
+            // Detailed list
+            const detailsContainer = document.getElementById('announcementDetails');
+            detailsContainer.innerHTML = '';
+            const reversed = [...annWithAcks].reverse();
+            for (const a of reversed) {
+                const rate = Math.round((a.ackCount / KNOWN_STUDENTS.length) * 100);
+                const time = new Date(Number(a.timestamp) * 1000).toLocaleString();
+                detailsContainer.innerHTML += `
+                    <div class="announcement-row">
+                        <div>
+                            <div class="title">#${a.id} — ${a.title || a.category} [${a.targetGroup}]</div>
+                            <div style="font-size:0.75rem;color:#64748b;margin-top:2px;">${time}</div>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <span style="font-size:0.8rem;color:#94a3b8;">${a.ackCount}/${KNOWN_STUDENTS.length} lus</span>
+                            <span class="reads">${rate}%</span>
+                        </div>
+                    </div>`;
+            }
+        }
+
+        loadAnalytics();
+    </script>
+</body>
+</html>

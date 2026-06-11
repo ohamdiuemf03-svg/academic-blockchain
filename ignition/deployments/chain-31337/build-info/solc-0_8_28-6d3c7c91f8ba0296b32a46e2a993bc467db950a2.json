@@ -1,0 +1,52 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-6d3c7c91f8ba0296b32a46e2a993bc467db950a2",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "compilerType": "solc",
+  "toolVersions": {
+    "hardhat": "3.4.2"
+  },
+  "userSourceNameMap": {
+    "contracts/DocumentRegistry.sol": "project/contracts/DocumentRegistry.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/DocumentRegistry.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\nimport \"./interfaces/IRoleManager.sol\";\n\n/// @title DocumentRegistry\n/// @notice Registers document hashes (SHA-256) on-chain for integrity verification.\n///         Professors can register documents; students can verify them.\n/// @dev Only stores file hash and metadata, not the actual file content.\ncontract DocumentRegistry {\n\n    IRoleManager public roleManager;\n\n    /// @notice Fee required to register a document (0.001 ETH).\n    uint256 public constant REGISTER_FEE = 0.001 ether;\n\n    address public owner;\n\n    /// @dev Document structure.\n    struct Document {\n        uint256 id;\n        address professor;\n        string fileName;\n        bytes32 fileHash;\n        string targetGroup;\n        uint256 timestamp;\n    }\n\n    uint256 public documentCount;\n    mapping(uint256 => Document) public documents;\n\n    event DocumentRegistered(\n        uint256 indexed id,\n        address indexed professor,\n        string fileName,\n        bytes32 indexed fileHash,\n        string targetGroup,\n        uint256 timestamp\n    );\n\n    error OnlyProfessor();\n    error InvalidFee();\n    error EmptyFileName();\n    error InvalidHash();\n    error DocumentNotFound();\n    error TransferFailed();\n\n    modifier onlyProfessor() {\n        if (!roleManager.isProfessor(msg.sender)) revert OnlyProfessor();\n        _;\n    }\n\n    modifier onlyOwner() {\n        if (msg.sender != owner) revert OnlyProfessor();\n        _;\n    }\n\n    constructor(address _roleManager) {\n        roleManager = IRoleManager(_roleManager);\n        owner = msg.sender;\n    }\n\n    /// @notice Register a new document hash on-chain.\n    /// @param fileName Name of the document file.\n    /// @param fileHash SHA-256 hash of the document (as bytes32).\n    /// @param targetGroup Target student group (e.g., \"MF1\", \"all\").\n    function registerDocument(\n        string calldata fileName,\n        bytes32 fileHash,\n        string calldata targetGroup\n    ) external payable onlyProfessor {\n        if (msg.value != REGISTER_FEE) revert InvalidFee();\n        if (bytes(fileName).length == 0) revert EmptyFileName();\n        if (fileHash == bytes32(0)) revert InvalidHash();\n        if (bytes(targetGroup).length == 0) revert EmptyFileName();\n\n        unchecked { ++documentCount; }\n\n        documents[documentCount] = Document({\n            id: documentCount,\n            professor: msg.sender,\n            fileName: fileName,\n            fileHash: fileHash,\n            targetGroup: targetGroup,\n            timestamp: block.timestamp\n        });\n\n        emit DocumentRegistered(\n            documentCount,\n            msg.sender,\n            fileName,\n            fileHash,\n            targetGroup,\n            block.timestamp\n        );\n    }\n\n    /// @notice Withdraw accumulated fees to the owner.\n    function withdrawFees() external onlyOwner {\n        (bool sent, ) = payable(owner).call{value: address(this).balance}(\"\");\n        if (!sent) revert TransferFailed();\n    }\n\n    /// @notice Get document data by ID.\n    /// @param id The document ID (1-based).\n    /// @return The Document struct.\n    function getDocument(uint256 id) external view returns (Document memory) {\n        if (id == 0 || id > documentCount) revert DocumentNotFound();\n        return documents[id];\n    }\n\n    /// @notice Verify document integrity by comparing hash.\n    /// @param id The document ID.\n    /// @param fileHash The claimed file hash to verify.\n    /// @return True if the hash matches.\n    function verifyDocument(uint256 id, bytes32 fileHash) external view returns (bool) {\n        if (id == 0 || id > documentCount) revert DocumentNotFound();\n        return documents[id].fileHash == fileHash;\n    }\n\n    /// @notice Get total number of registered documents.\n    /// @return The document count.\n    function getDocumentCount() external view returns (uint256) {\n        return documentCount;\n    }\n}\n"
+      },
+      "project/contracts/interfaces/IRoleManager.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\ninterface IRoleManager {\n    function isProfessor(address user) external view returns (bool);\n    function isStudent(address user) external view returns (bool);\n    function getGroup(address user) external view returns (string memory);\n}\n"
+      }
+    }
+  }
+}
